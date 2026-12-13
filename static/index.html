@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CS 623 · ACID Transactions</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark">623</span>
+      <div>
+        <h1>ACID Transactions</h1>
+        <p>Product · Depot · Stock on PostgreSQL</p>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <span class="db-pill" id="db-pill"><span class="dot"></span><span id="db-label">Connecting…</span></span>
+      <button class="btn ghost" id="reset-btn" title="Recreate the tables with the assignment's initial data">Reset data</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <button class="nav-item overview active" id="overview-btn">
+        <span class="nav-badge">◎</span>
+        <span class="nav-text"><strong>Overview</strong><small>Schema and how ACID is enforced</small></span>
+      </button>
+
+      <h2 class="nav-heading">Assignment transactions</h2>
+      <div id="tx-list"></div>
+      <label class="toggle">
+        <input type="checkbox" id="reset-first" checked>
+        <span>Start each from the initial data</span>
+      </label>
+
+      <h2 class="nav-heading">Prove each ACID property</h2>
+      <div id="demo-list"></div>
+    </aside>
+
+    <main class="main">
+      <!-- Overview -->
+      <section id="overview-view">
+        <div class="hero">
+          <h2>Six transactions, each one atomic, consistent, isolated and durable.</h2>
+          <p>Pick a transaction on the left to run it against the live database, or run an ACID demo to
+             see each guarantee enforced. Every statement, BEGIN, COMMIT and ROLLBACK is shown exactly as PostgreSQL ran it.</p>
+        </div>
+
+        <div class="schema card">
+          <div class="card-head"><h3>Schema and reactive constraints</h3><button class="link" id="show-schema">View schema.sql</button></div>
+          <div class="schema-diagram">
+            <div class="entity"><div class="entity-name">Product</div><div class="attr pk">prodid</div><div class="attr">pname</div><div class="attr">price <em>CHECK ≥ 0</em></div></div>
+            <div class="relation"><span class="arrow-label">ON DELETE CASCADE<br>ON UPDATE CASCADE</span><span class="arrow left"></span></div>
+            <div class="entity central"><div class="entity-name">Stock</div><div class="attr pk fk">prodid</div><div class="attr pk fk">depid</div><div class="attr">quantity</div></div>
+            <div class="relation"><span class="arrow-label">ON DELETE CASCADE<br>ON UPDATE CASCADE</span><span class="arrow right"></span></div>
+            <div class="entity"><div class="entity-name">Depot</div><div class="attr pk">depid</div><div class="attr">addr</div><div class="attr">volume <em>CHECK ≥ 0</em></div></div>
+          </div>
+          <p class="schema-note"><span class="key-chip pk">PK</span> primary key <span class="key-chip fk">FK</span> foreign key.
+             Deleting or renaming a product or depot changes only its own table. PostgreSQL carries the change into Stock in the same transaction.</p>
+        </div>
+
+        <div class="acid-grid">
+          <div class="acid-card"><span class="acid-letter">A</span><h4>Atomicity</h4><p>Autocommit is off. One COMMIT applies every statement, and any error rolls them all back.</p></div>
+          <div class="acid-card"><span class="acid-letter">C</span><h4>Consistency</h4><p>Primary keys, foreign keys, CHECKs and cascades, plus a precondition check in every transaction.</p></div>
+          <div class="acid-card"><span class="acid-letter">I</span><h4>Isolation</h4><p>Every session runs at SERIALIZABLE. Conflicts are detected, rolled back and retried automatically.</p></div>
+          <div class="acid-card"><span class="acid-letter">D</span><h4>Durability</h4><p>Success is reported only after COMMIT, which returns once the change is in the write-ahead log on disk.</p></div>
+        </div>
+
+      </section>
+
+      <!-- Result of a run -->
+      <section id="result-view" hidden>
+        <div class="result-head card">
+          <div>
+            <div class="result-kicker" id="result-kicker"></div>
+            <h2 id="result-title"></h2>
+            <p id="result-summary"></p>
+          </div>
+          <div class="result-side">
+            <span class="status" id="result-status"></span>
+            <div class="seg" id="view-seg">
+              <button data-view="after" class="active">After</button>
+              <button data-view="before">Before</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="tables" id="tables"></section>
+
+      <section class="card" id="engine-view">
+        <div class="card-head"><h3>The transaction engine</h3><span class="muted">db.py · run_transaction()</span></div>
+        <pre class="code" id="engine-code"></pre>
+      </section>
+
+      <section class="card log-card" id="log-card" hidden>
+        <div class="tabs">
+          <button class="tab active" data-tab="log">Transaction log</button>
+          <button class="tab" data-tab="code">Code</button>
+          <span class="tabs-spacer"></span>
+          <button class="link" id="replay-btn">Replay</button>
+        </div>
+        <div class="tab-panel" id="log-panel"></div>
+        <div class="tab-panel" id="code-panel" hidden></div>
+      </section>
+    </main>
+  </div>
+
+  <dialog id="schema-dialog">
+    <div class="dialog-head"><h3>schema.sql</h3><button class="link" id="close-schema">Close</button></div>
+    <pre class="code" id="schema-code"></pre>
+  </dialog>
+
+  <div class="toast" id="toast" hidden></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>
