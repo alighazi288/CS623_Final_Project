@@ -10,6 +10,9 @@ const state = {
   run: null,        // { kind: "tx" | "demo", key, result }
   view: "after",
   animToken: 0,
+  presenting: localStorage.getItem("presenting") === "1",
+  groups: [],       // presenter mode: the run's events split at each step
+  revealed: 0,      // presenter mode: how many groups are on screen
 };
 
 // ---------------------------------------------------------------- helpers
@@ -205,7 +208,8 @@ function renderEvent(e, sessions) {
   return el("div", { class: `ev ev-tx ev-${e.kind}`, style }, tag, content);
 }
 
-function renderLog(events, animate = true) {
+// Render `events`; the first `animateFrom` appear at once, the rest one by one.
+function renderLog(events, animateFrom = 0) {
   const panel = $("#log-panel");
   const token = ++state.animToken;
   const sessions = [...new Set(events.map((e) => e.session).filter(Boolean))].sort();
@@ -220,11 +224,105 @@ function renderLog(events, animate = true) {
 
   let stepNo = 0;
   const nodes = events.map((e) => renderEvent(e.kind === "step" ? { ...e, stepNo: ++stepNo } : e, sessions));
-  if (!animate) { grid.append(...nodes); return; }
+  nodes.forEach((node, i) => {
+    if (i < animateFrom) { grid.append(node); return; }
+    setTimeout(() => {
+      if (token !== state.animToken) return;
+      grid.append(node);
+      if (state.presenting && i === nodes.length - 1) node.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    }, (i - animateFrom) * 70);
+  });
+}
 
-  nodes.forEach((node, i) => setTimeout(() => {
-    if (token === state.animToken) grid.append(node);
-  }, i * 70));
+// ---------------------------------------------------------------- presenter mode
+
+function groupsOf(events) {
+  const groups = [];
+  for (const e of events) {
+    if (e.kind === "step" || !groups.length) groups.push([]);
+    groups[groups.length - 1].push(e);
+  }
+  return groups;
+}
+
+function setView(view) {
+  state.view = view;
+  document.querySelectorAll("#view-seg button").forEach((b) => b.classList.toggle("active", b.dataset.view === view));
+  const { before, after } = state.run.result;
+  renderTables(before, after, view);
+}
+
+function setStatus(result, done) {
+  const status = $("#result-status");
+  if (!done) {
+    status.textContent = "replay";
+    status.className = "status replay";
+    $("#result-summary").textContent =
+      "Replaying the real run one step at a time. The tables show the data before the run until the last step.";
+    return;
+  }
+  status.textContent = result.status === "demo" ? "demo complete" : result.status;
+  status.className = "status " + result.status.replace(" ", "-");
+  $("#result-summary").textContent = result.summary;
+}
+
+// Draw the current presenter step: log up to `revealed`, tables before/after.
+function renderStage(animate = true) {
+  const { result } = state.run;
+  const groups = state.groups;
+  const n = state.revealed;
+  const done = n >= groups.length;
+
+  if (n === 0) {
+    state.animToken++;
+    $("#log-panel").replaceChildren(el("div", { class: "log-empty" },
+      "Press ", el("kbd", {}, "Space"), " to step through the run"));
+  } else {
+    const visible = groups.slice(0, n).flat();
+    renderLog(visible, animate ? groups.slice(0, n - 1).flat().length : visible.length);
+  }
+  if (state.view !== (done ? "after" : "before")) setView(done ? "after" : "before");
+  setStatus(result, done);
+
+  $("#stage-count").textContent = done
+    ? `Done · ${groups.length} step${groups.length === 1 ? "" : "s"}`
+    : `Step ${n} of ${groups.length}`;
+  $("#stage-prev").disabled = n === 0;
+  $("#stage-next").disabled = done;
+  $("#stage-all").disabled = done;
+}
+
+function stepTo(n, animate = true) {
+  if (!state.run || !state.presenting) return;
+  const clamped = Math.max(0, Math.min(n, state.groups.length));
+  if (clamped === state.revealed) return;
+  // Only a single step forward animates; jumps and going back redraw at once.
+  const oneForward = clamped === state.revealed + 1;
+  state.revealed = clamped;
+  selectTab("log");
+  renderStage(animate && oneForward);
+}
+
+function updateStageBar() {
+  $("#stage-bar").hidden = !(state.presenting && state.run);
+}
+
+function setPresenting(on) {
+  state.presenting = on;
+  localStorage.setItem("presenting", on ? "1" : "0");
+  document.body.classList.toggle("presenting", on);
+  $("#present-btn").setAttribute("aria-pressed", String(on));
+  if (state.run) {
+    if (on) {
+      state.revealed = 0;
+      renderStage();
+    } else {
+      setView("after");
+      setStatus(state.run.result, true);
+      renderLog(state.run.result.events, state.run.result.events.length);
+    }
+  }
+  updateStageBar();
 }
 
 function renderCode() {
@@ -250,6 +348,7 @@ function renderCode() {
 
 function showOverview(tables) {
   state.run = null;
+  updateStageBar();
   state.animToken++;
   setActive(null);
   $("#overview-view").hidden = false;
@@ -270,16 +369,21 @@ function showResult(kind, key, result) {
 
   $("#result-kicker").textContent = kind === "tx" ? "Assignment transaction" : "ACID demo";
   $("#result-title").textContent = result.title;
-  $("#result-summary").textContent = result.summary;
-  const status = $("#result-status");
-  status.textContent = result.status === "demo" ? "demo complete" : result.status;
-  status.className = "status " + result.status.replace(" ", "-");
-  document.querySelectorAll("#view-seg button").forEach((b) => b.classList.toggle("active", b.dataset.view === "after"));
-
-  renderTables(result.before, result.after, "after");
-  renderLog(result.events);
   renderCode();
   selectTab("log");
+  document.activeElement?.blur(); // so Space can't re-click the button just pressed
+
+  if (state.presenting) {
+    state.groups = groupsOf(result.events);
+    state.revealed = 0;
+    state.view = null;
+    renderStage();
+  } else {
+    setView("after");
+    setStatus(result, true);
+    renderLog(result.events);
+  }
+  updateStageBar();
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
@@ -331,6 +435,32 @@ async function resetData() {
   }
 }
 
+// ---------------------------------------------------------------- keyboard
+
+const DEMO_KEYS = { a: "atomicity", c: "consistency", i: "isolation", d: "durability" };
+
+function onKey(ev) {
+  if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+  if (document.querySelector("dialog[open]")) return; // Esc closes dialogs natively
+  const key = ev.key.length === 1 ? ev.key.toLowerCase() : ev.key;
+  const busy = $("#reset-btn").disabled;
+  let handled = true;
+
+  if (/^[1-6]$/.test(key)) { if (!busy) runTransaction(key); }
+  else if (key in DEMO_KEYS) { if (!busy) runDemo(DEMO_KEYS[key]); }
+  else if (key === "o") $("#overview-btn").click();
+  else if (key === "r") { if (!busy) resetData(); }
+  else if (key === "p") setPresenting(!state.presenting);
+  else if (key === "k") { if (state.run) selectTab($("#log-panel").hidden ? "log" : "code"); }
+  else if (key === "?") $("#shortcuts-dialog").showModal();
+  else if ((key === " " || key === "ArrowRight") && state.presenting && state.run) stepTo(state.revealed + 1);
+  else if (key === "ArrowLeft" && state.presenting && state.run) stepTo(state.revealed - 1);
+  else if (key === "e" && state.presenting && state.run) stepTo(state.groups.length, false);
+  else handled = false;
+
+  if (handled) { ev.preventDefault(); document.activeElement?.blur(); }
+}
+
 // ---------------------------------------------------------------- start
 
 async function init() {
@@ -338,13 +468,23 @@ async function init() {
     try { showOverview(await api("/api/tables")); } catch (err) { toast(err.message, true); }
   });
   $("#reset-btn").addEventListener("click", resetData);
-  $("#replay-btn").addEventListener("click", () => state.run && renderLog(state.run.result.events));
+  $("#replay-btn").addEventListener("click", () => {
+    if (!state.run) return;
+    if (state.presenting) { state.revealed = 0; renderStage(); }
+    else renderLog(state.run.result.events);
+  });
+  $("#present-btn").addEventListener("click", (ev) => { ev.currentTarget.blur(); setPresenting(!state.presenting); });
+  $("#stage-next").addEventListener("click", () => stepTo(state.revealed + 1));
+  $("#stage-prev").addEventListener("click", () => stepTo(state.revealed - 1));
+  $("#stage-all").addEventListener("click", () => stepTo(state.groups.length, false));
+  $("#shortcuts-btn").addEventListener("click", () => $("#shortcuts-dialog").showModal());
+  $("#close-shortcuts").addEventListener("click", () => $("#shortcuts-dialog").close());
+  document.addEventListener("keydown", onKey);
+  document.addEventListener("keyup", (ev) => { if (ev.key === " " && state.presenting && state.run) ev.preventDefault(); });
+  setPresenting(state.presenting);
   document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () => selectTab(t.dataset.tab)));
   document.querySelectorAll("#view-seg button").forEach((b) => b.addEventListener("click", () => {
-    if (!state.run) return;
-    state.view = b.dataset.view;
-    document.querySelectorAll("#view-seg button").forEach((x) => x.classList.toggle("active", x === b));
-    renderTables(state.run.result.before, state.run.result.after, state.view);
+    if (state.run) setView(b.dataset.view);
   }));
   $("#show-schema").addEventListener("click", () => $("#schema-dialog").showModal());
   $("#close-schema").addEventListener("click", () => $("#schema-dialog").close());

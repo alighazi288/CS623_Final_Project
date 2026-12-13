@@ -17,7 +17,9 @@
     </div>
     <div class="topbar-right">
       <span class="db-pill" id="db-pill"><span class="dot"></span><span id="db-label">Connecting…</span></span>
-      <button class="btn ghost" id="reset-btn" title="Recreate the tables with the assignment's initial data">Reset data</button>
+      <button class="btn ghost" id="shortcuts-btn" title="Keyboard shortcuts (?)">Shortcuts</button>
+      <button class="btn ghost" id="present-btn" aria-pressed="false" title="Step through each run with Space (P)">Presenter mode</button>
+      <button class="btn ghost" id="reset-btn" title="Recreate the tables with the assignment's initial data (R)">Reset data</button>
     </div>
   </header>
 
@@ -111,6 +113,32 @@
   <dialog id="schema-dialog">
     <div class="dialog-head"><h3>schema.sql</h3><button class="link" id="close-schema">Close</button></div>
     <pre class="code" id="schema-code"></pre>
+  </dialog>
+
+  <div class="stage-bar" id="stage-bar" hidden>
+    <button class="stage-btn" id="stage-prev" title="Previous step (←)">◀</button>
+    <div class="stage-info">
+      <strong id="stage-count"></strong>
+      <small>Replaying the real run · Space for next</small>
+    </div>
+    <button class="stage-btn primary" id="stage-next" title="Next step (Space or →)">Next ▶</button>
+    <button class="stage-btn" id="stage-all" title="Show every step (E)">Show all</button>
+  </div>
+
+  <dialog id="shortcuts-dialog">
+    <div class="dialog-head"><h3>Keyboard shortcuts</h3><button class="link" id="close-shortcuts">Close</button></div>
+    <dl class="shortcuts">
+      <dt><kbd>1</kbd> … <kbd>6</kbd></dt><dd>Run assignment transaction 1 to 6</dd>
+      <dt><kbd>A</kbd> <kbd>C</kbd> <kbd>I</kbd> <kbd>D</kbd></dt><dd>Run the atomicity, consistency, isolation or durability demo</dd>
+      <dt><kbd>O</kbd></dt><dd>Overview (schema and ACID)</dd>
+      <dt><kbd>K</kbd></dt><dd>Switch between the transaction log and the code</dd>
+      <dt><kbd>R</kbd></dt><dd>Reset the tables to the initial data</dd>
+      <dt><kbd>P</kbd></dt><dd>Presenter mode on or off</dd>
+      <dt><kbd>Space</kbd> or <kbd>→</kbd></dt><dd>Presenter mode: reveal the next step</dd>
+      <dt><kbd>←</kbd></dt><dd>Presenter mode: go back one step</dd>
+      <dt><kbd>E</kbd></dt><dd>Presenter mode: show every step</dd>
+      <dt><kbd>?</kbd></dt><dd>This list</dd>
+    </dl>
   </dialog>
 
   <div class="toast" id="toast" hidden></div>

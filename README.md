@@ -18,6 +18,13 @@ The `cs623_project` database and its tables are created automatically on first r
 Connection settings come from the standard `PGHOST`, `PGPORT`, `PGUSER` and
 `PGPASSWORD` variables. Set `DB_NAME` to use a different database.
 
+### Presenter mode
+
+Press **P** (or the *Presenter mode* button) to step through each run with **Space**.
+Each run executes for real first. Presenter mode then replays its recorded log one step at
+a time, and the tables switch from *Before* to *After* on the last step. Press **?** for all
+keyboard shortcuts (`1`–`6` run transactions, `A` `C` `I` `D` run the demos).
+
 ## Schema and reactive constraints
 
 ```
